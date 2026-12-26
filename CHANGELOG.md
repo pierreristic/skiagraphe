@@ -1,5 +1,9 @@
 # Journal
 
+## Non publié
+
+- Éteindre le Raspberry depuis la manette
+
 ## 0.3.0-alpha (2026-12-26)
 
 - Premiers essais sur la vraie machine : à vide, mire, premier dessin incomplet à droite

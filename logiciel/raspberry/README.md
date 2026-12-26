@@ -35,7 +35,11 @@ Une fois par allumage, avec « Calibrer le stylo » :
 Le programme en déduit l'inclinaison du papier et la suit pendant tous les dessins. Le stylo et les élastiques ne bougent plus.
 
 ## Manette
-Haut / bas : choisir. A : valider. B : arrêter. START : pause. Numéros de boutons dans `skia/ecran.py` (`MANETTE`).
+Haut / bas : choisir. A : valider. B : arrêter. START : pause, ou éteindre si la Prusa n'est pas connectée.
+
+Éteindre : dernière ligne du menu, ou START. Débrancher quand la lumière verte ne clignote plus.
+
+Numéros de boutons dans `skia/ecran.py` (`MANETTE`).
 
 ## Sans Raspberry
 ```sh

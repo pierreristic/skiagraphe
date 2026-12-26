@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import pathlib
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -22,7 +23,8 @@ MANETTE = {1: "A", 2: "B", 8: "SELECT", 9: "START"}      # releve sur la manette
 CLAVIER = {pygame.K_UP: "HAUT", pygame.K_DOWN: "BAS", pygame.K_RETURN: "A", pygame.K_ESCAPE: "B",
            pygame.K_SPACE: "START"}
 NOMS = {"1-essai-a-vide.gcode": "Essai à vide, sans stylo", "2-mire.gcode": "Mire de réglage",
-        "2b-appui.gcode": "Test de contact", "3-lac.gcode": "Paysage de lac", "calibrer": "Calibrer le stylo"}
+        "2b-appui.gcode": "Test de contact", "3-lac.gcode": "Paysage de lac", "calibrer": "Calibrer le stylo",
+        "eteindre": "Éteindre le Raspberry"}
 QUESTIONS = {"stylo retire ?": "Stylo retiré ou relevé par la cale ?",
              "cale en place ?": "La cale relève-t-elle bien le stylo ?", "retirer la cale": "Retire la cale", "inserer le stylo": "Mets le stylo en place",
              "pointe au papier ?": "La pointe touche-t-elle le papier ?", "retirer le stylo": "Retire le stylo"}
@@ -36,6 +38,19 @@ def appel(chemin, poste=False):
         return json.load(e)
     except OSError:
         return {"etat": "erreur", "erreur": "le moteur ne répond pas"} if chemin == "etat" else {}
+
+
+def eteindre():
+    """Rend un message d'erreur, ou rien si l'arret est lance (droit donne par installer.sh)."""
+    try:
+        r = subprocess.run(["sudo", "-n", "/usr/bin/systemctl", "poweroff"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as x:
+        print("extinction :", x, flush=True)
+        return "Extinction impossible"
+    if r.returncode:
+        print("extinction :", r.stderr.strip(), flush=True)
+        return "Extinction refusée : relancer installer.sh"
+    return ""
 
 
 def nom(d):
@@ -61,7 +76,7 @@ class Ecran:
         self.brut, self.pousse = b"", 0
         self.choix, self.avis, self.confirme = 0, "", False
         self.dessins, self.joueurs, self.axe, self.tenus = [], {}, 0, set()
-        self.repete = 0
+        self.repete, self.extinction = 0, ""       # "", "question" ou "en cours"
 
     def texte(self, t, police, c, x, y, centre=False, large=440):
         mots, ligne, lignes = t.split(), "", []
@@ -116,11 +131,17 @@ class Ecran:
         for k, c in enumerate((CREME, ROUGE, JAUNE)):
             pygame.draw.rect(s, c, (20, 46 + 3 * k, 440, 3))
         etat, aide = e["etat"], ""
-        if etat in ("deconnecte", "connexion", "erreur"):
+        if self.extinction == "question":
+            self.texte("Éteindre le Raspberry ?", self.g, CREME, 240, 120, True)
+            aide = "A : éteindre  ·  B : non"
+        elif self.extinction:
+            self.texte("Extinction...", self.g, CREME, 240, 100, True)
+            self.texte("Débranche quand la lumière verte ne clignote plus", self.p, CREME, 240, 160, True)
+        elif etat in ("deconnecte", "connexion", "erreur"):
             titre = {"deconnecte": "Prusa non connectée", "connexion": "Connexion...", "erreur": "Arrêté"}[etat]
             y = self.texte(titre, self.g, ROUGE if etat == "erreur" else CREME, 240, 100, True)
             self.texte(e.get("erreur", ""), self.p, CREME, 240, y + 8, True)
-            aide = "" if etat == "connexion" else "A : connecter"
+            aide = "" if etat == "connexion" else self.avis or "A : connecter  ·  START : éteindre"
         elif etat == "pret":
             haut = max(0, self.choix - 4)
             for k, d in enumerate(self.dessins[haut:haut + 5]):
@@ -153,15 +174,32 @@ class Ecran:
     def touche(self, t, e):
         etat = e["etat"]
         if t == "URGENCE":
+            self.extinction = ""
             appel("urgence", True)
-        elif etat in ("deconnecte", "erreur") and t == "A":
-            appel("connecter", True)
+        elif self.extinction:
+            if t == "B":
+                self.extinction = ""
+            elif t == "A" and self.extinction == "question":
+                self.extinction = "en cours"
+                self.dessiner(e)
+                self.avis = eteindre()
+                if self.avis:
+                    self.extinction = ""
+        elif etat in ("deconnecte", "erreur"):
+            if t == "A":
+                self.avis = ""
+                appel("connecter", True)
+            elif t == "START":
+                self.extinction = "question"
         elif etat == "pret" and self.dessins:
             if t in ("HAUT", "BAS"):
                 self.choix = (self.choix + (1 if t == "BAS" else -1)) % len(self.dessins)
                 self.avis = ""
             elif t == "A":
                 d = self.dessins[self.choix]
+                if d == "eteindre":
+                    self.avis, self.extinction = "", "question"
+                    return
                 self.avis = appel(d if d == "calibrer" else "lancer/" + d, True).get("erreur", "")
         elif self.confirme:
             if t in ("A", "B"):
@@ -216,8 +254,8 @@ class Ecran:
             if touches or time.time() - vu > 0.3:
                 e, vu = appel("etat"), time.time()
                 if e["etat"] == "pret":
-                    self.dessins, self.confirme = ["calibrer"] + (appel("dessins") or []), False
-                image = (json.dumps(e), self.choix, self.avis, self.confirme, tuple(self.dessins))
+                    self.dessins, self.confirme = ["calibrer"] + (appel("dessins") or []) + ["eteindre"], False
+                image = (json.dumps(e), self.choix, self.avis, self.confirme, self.extinction, tuple(self.dessins))
                 if image != avant:     # rien ne change : on ne redessine pas
                     self.dessiner(e)
                     avant = image

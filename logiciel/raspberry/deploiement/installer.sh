@@ -15,6 +15,12 @@ if ! grep -q "video=HDMI-A-1" $C; then
   sudo cp $C $C.avant-skiagraphe
   sudo sed -i '1 s/$/ video=HDMI-A-1:720x480@60 vt.global_cursor_default=0 consoleblank=0/' $C
 fi
+# La manette peut eteindre le Raspberry : cette commande seulement, sans mot de passe
+R=$(mktemp)
+echo "$MOI ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" > "$R"
+sudo visudo -cqf "$R"
+sudo install -m 0440 -o root -g root "$R" /etc/sudoers.d/skiagraphe-eteindre
+rm -f "$R"
 for s in moteur ecran; do
   sed "s|UTILISATEUR|$MOI|; s|DOSSIER|$ICI|" deploiement/skiagraphe-$s.service | sudo tee /etc/systemd/system/skiagraphe-$s.service >/dev/null
 done

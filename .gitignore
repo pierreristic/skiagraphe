@@ -1,0 +1,7 @@
+__pycache__/
+*.so
+sortie/
+.venv/
+.DS_Store
+# photos personnelles
+photos/

@@ -1,0 +1,12 @@
+[Unit]
+Description=Skiagraphe, moteur (liaison avec la Prusa)
+
+[Service]
+User=UTILISATEUR
+WorkingDirectory=DOSSIER
+ExecStart=/usr/bin/python3 -m skia moteur
+Restart=on-failure
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

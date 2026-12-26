@@ -1,0 +1,8 @@
+cadquery
+trimesh
+shapely
+numpy
+scipy
+opencv-python-headless
+cairocffi
+Pillow

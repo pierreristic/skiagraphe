@@ -1,0 +1,21 @@
+[Unit]
+Description=Skiagraphe, ecran et manette
+After=skiagraphe-moteur.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=UTILISATEUR
+WorkingDirectory=DOSSIER
+# tty1 est reserve : sinon les messages de demarrage recouvrent l'image
+StandardInput=tty-force
+TTYPath=/dev/tty1
+TTYReset=yes
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/python3 -m skia ecran
+Restart=always
+RestartSec=2
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target
